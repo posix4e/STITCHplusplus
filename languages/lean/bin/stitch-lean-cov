@@ -1,0 +1,52 @@
+#!/usr/bin/env python3
+"""`repro --each --coverage DIR ...` for Lean: a profiling build of the harness (no sanitizers, no
+fuzzing instrumentation), the programs run by the reproducer driver (one child per program,
+counters flushed on exit, crash or timeout), then llvm-profdata + llvm-cov: DIR/lcov.info,
+DIR/html/, DIR/report.txt. What is measured is the C that Lean generates for the library and the
+harness (one function per Lean definition); the Stitch package is left out.
+"""
+import glob
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+
+def main():
+    args = sys.argv[2:]
+    i = args.index("--coverage")
+    covdir = Path(args[i + 1]).resolve()
+    rest = args[:i] + args[i + 2:]
+    covdir.mkdir(parents=True, exist_ok=True)
+    build = Path("/tmp/stitch-lean-cov")
+    r = subprocess.run(["stitch-build", "--coverage", "--out", str(build), "--project", os.getcwd(), "--json"],
+                       capture_output=True, text=True)
+    if r.returncode != 0:
+        sys.stderr.write(r.stdout[-4000:] + r.stderr[-4000:])
+        return 1
+    worker = build / "app" / "worker"
+    prof = covdir / "profraw"
+    prof.mkdir(exist_ok=True)
+    env = dict(os.environ, LLVM_PROFILE_FILE=str(prof / "cov-%4m.profraw"), LEAN_ABORT_ON_PANIC="1")
+    env.pop("STITCH_SWIFT_ENGINE", None)
+    r = subprocess.run([str(worker), *rest], env=env)
+    raws = glob.glob(str(prof / "*.profraw"))
+    if not raws:
+        sys.stderr.write("[stitch] no coverage data written\n")
+        return 1
+    data = covdir / "merged.profdata"
+    subprocess.run(["llvm-profdata", "merge", "-sparse", "-o", str(data), *raws], check=True)
+    ignore = ["-ignore-filename-regex=(/\\.stitch/lean-build/Stitch/|/StitchMain\\.c$|/stitch/|/usr/|/opt/)"]
+    with open(covdir / "lcov.info", "w") as f:
+        subprocess.run(["llvm-cov", "export", "-format=lcov", str(worker), "-instr-profile", str(data), *ignore], stdout=f, check=True)
+    with open(covdir / "report.txt", "w") as f:
+        subprocess.run(["llvm-cov", "report", str(worker), "-instr-profile", str(data), *ignore], stdout=f)
+    subprocess.run(["llvm-cov", "show", str(worker), "-instr-profile", str(data), "-format=html",
+                    "-output-dir", str(covdir / "html"), *ignore], stdout=subprocess.DEVNULL)
+    for p in raws:
+        os.unlink(p)
+    return r.returncode
+
+
+if __name__ == "__main__":
+    sys.exit(main())

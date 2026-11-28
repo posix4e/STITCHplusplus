@@ -902,7 +902,7 @@ SKILL = STITCH_HOME / "skill" / "stitch"
 # The agent guide: skill/stitch/reference/<topic>.md (the docs site serves the same files).
 GUIDES = {"": "reference/overview.md",
           **{t: f"reference/{t}.md" for t in ("stubs", "probe", "triage", "reproducers", "coverage", "stitch-toml", "cli",
-                                              "cpp", "python", "javascript", "java", "go", "rust", "ruby", "swift", "objc")}}
+                                              "cpp", "python", "javascript", "java", "go", "rust", "ruby", "swift", "objc", "lean")}}
 
 
 def cmd_guide(a):
@@ -1256,7 +1256,7 @@ def main(argv=None):
     s.add_argument("--skill-dir", help="install the agent skill into this skills directory")
     s.add_argument("--user", action="store_true", help="with --skill: install into ~/.claude/skills")
     s.add_argument("--rebuild", action="store_true", help="build the base image locally even if one exists")
-    s.add_argument("--lang", action="append", help="language image(s) to get: cpp (default), python, javascript, java, go, rust, ruby, swift, objc, all")
+    s.add_argument("--lang", action="append", help="language image(s) to get: cpp (default), python, javascript, java, go, rust, ruby, swift, objc, lean, all")
     s.set_defaults(fn=cmd_setup)
 
     s = sp.add_parser("changelog", help="what changed in each STITCH++ release (in a project: since its pinned release)")
@@ -1275,7 +1275,7 @@ def main(argv=None):
     g.add_argument("--git", help="library git URL")
     g.add_argument("--path", help="local library checkout")
     s.add_argument("--rev", help="default revision (git)")
-    s.add_argument("--lang", default="cpp", help="harness language: cpp (C/C++), python, javascript, java, go, rust, ruby, swift, objc (Objective-C)")
+    s.add_argument("--lang", default="cpp", help="harness language: cpp (C/C++), python, javascript, java, go, rust, ruby, swift, objc (Objective-C), lean")
     s.set_defaults(fn=cmd_init)
 
     s = sp.add_parser("build", help="build the library image and the harness")

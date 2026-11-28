@@ -31,6 +31,7 @@ DEMOS = {
     "ruby": ("kvrb.rb", "nocrash.rb", 'puts "ok"\n'),
     "swift": ("KV.swift", "nocrash.swift", "import Stitch\n#if canImport(Glibc)\nimport Glibc\n#endif\nexit(reproMain {})\n"),
     "objc": ("KVStore.m", "nocrash.m", "#import <Foundation/Foundation.h>\n\nint main(void) { return 0; }\n"),
+    "lean": ("Kv.c", "nocrash.lean", 'def main : IO Unit := IO.println "ok"\n'),  # the C that Lean generates for Kv.lean
 }
 
 # a plain reproducer of the planted '#!x' bug in load() (library code only, as after shrinking): `stitch report`
@@ -45,12 +46,14 @@ PLAIN = {
     "swift": ("min.swift", 'import KVSwift\n\n_ = try? load("k=#!x")\n'),
     "objc": ("min.m", '#import <Foundation/Foundation.h>\n#import "KVStore.h"\n\nint main(void) {\n'
                       '    @autoreleasepool {\n        [KVStore storeWithText:@"k=#!x" error:NULL];\n    }\n    return 0;\n}\n'),
+    "lean": ("min.lean", 'import Kv\n\ndef main : IO Unit := do\n  match Kv.load "k=#!x" with\n'
+                         '  | .ok st => IO.println st.dump\n  | .error e => IO.println e\n'),
 }
 
 # how each writer replays a Val parameter
 VAL_LITERAL = {"python": "stitch.value(", "javascript": "stitch.value(", "java": "Standalone.value(",
                "go": "stitch.Value(", "rust": "Val::replay(", "ruby": "Stitch.value(", "swift": "Val(replay:",
-               "objc": "STValue("}
+               "objc": "STValue(", "lean": "Val.replay "}
 
 
 class Fail(Exception):

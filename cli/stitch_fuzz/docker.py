@@ -38,8 +38,8 @@ def image_exists(tag) -> bool:
     return _run(["docker", "image", "inspect", tag], capture_output=True).returncode == 0
 
 
-LANGUAGES = ("cpp", "python", "javascript", "java", "go", "rust", "ruby", "swift", "objc")
-_SKIP_PARTS = {"target", "standalone", "node_modules", "__pycache__", ".gradle", "build"}
+LANGUAGES = ("cpp", "python", "javascript", "java", "go", "rust", "ruby", "swift", "objc", "lean")
+_SKIP_PARTS = {"target", "standalone", "node_modules", "__pycache__", ".gradle", "build", ".lake"}
 
 
 def _tree_hash(paths):
@@ -61,10 +61,12 @@ def engine_hash():
 
 
 # Directories a language image needs besides languages/<lang>/ (copied into its build context
-# under the given name): Swift and Objective-C harnesses run on the C/C++ runtime (Objective-C
-# also uses its compiler wrappers).
+# under the given name): Swift, Objective-C and Lean harnesses run on the C/C++ runtime
+# (Objective-C also uses its compiler wrappers, Lean the C interface of the Swift bridge).
 EXTRA_DIRS = {"swift": {"cpp-runtime": "languages/cpp/runtime"},
-              "objc": {"cpp/runtime": "languages/cpp/runtime", "cpp/bin": "languages/cpp/bin"}}
+              "objc": {"cpp/runtime": "languages/cpp/runtime", "cpp/bin": "languages/cpp/bin"},
+              "lean": {"cpp-runtime": "languages/cpp/runtime", "bridge": "languages/swift/bridge",
+                       "cstitch": "languages/swift/runtime/Sources/CStitch/include"}}
 
 
 def toolchain_hash(lang="cpp"):

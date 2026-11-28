@@ -1,6 +1,6 @@
 ---
 name: stitch
-description: Fuzz the API of a C, C++, Objective-C, Python, JavaScript, Java, Go, Rust, Ruby or Swift library with STITCH++. Covers the Dockerfile that builds the library, harness stubs, fuzzing campaigns, the health report, crash triage, coverage and reproducers. Use when asked to fuzz a library, write or fix a STITCH++ harness, or triage STITCH++ crashes.
+description: Fuzz the API of a C, C++, Objective-C, Python, JavaScript, Java, Go, Rust, Ruby, Swift or Lean library with STITCH++. Covers the Dockerfile that builds the library, harness stubs, fuzzing campaigns, the health report, crash triage, coverage and reproducers. Use when asked to fuzz a library, write or fix a STITCH++ harness, or triage STITCH++ crashes.
 ---
 
 # STITCH++
@@ -29,4 +29,5 @@ The guide:
 Languages (project setup, `Dockerfile`, `stitch.toml`, harness syntax, reproducers):
 [cpp.md](reference/cpp.md) (C/C++), [objc.md](reference/objc.md), [python.md](reference/python.md),
 [javascript.md](reference/javascript.md), [java.md](reference/java.md), [go.md](reference/go.md),
-[rust.md](reference/rust.md), [ruby.md](reference/ruby.md), [swift.md](reference/swift.md).
+[rust.md](reference/rust.md), [ruby.md](reference/ruby.md), [swift.md](reference/swift.md),
+[lean.md](reference/lean.md).

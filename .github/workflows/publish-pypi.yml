@@ -26,7 +26,7 @@ concurrency:
 
 env:
   HASH: PYTHONPATH=cli python3 -c 'import sys; from stitch_fuzz import docker as d; print(getattr(d, sys.argv[1])(*sys.argv[2:]))'
-  LANGS: cpp python javascript java go rust ruby swift objc
+  LANGS: cpp python javascript java go rust ruby swift objc lean
 
 jobs:
   prepare:

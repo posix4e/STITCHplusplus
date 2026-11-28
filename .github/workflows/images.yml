@@ -25,7 +25,7 @@ permissions:
 
 env:
   HASH: PYTHONPATH=cli python3 -c 'import sys; from stitch_fuzz import docker as d; print(getattr(d, sys.argv[1])(*sys.argv[2:]))'
-  LANGS: cpp python javascript java go rust ruby swift objc
+  LANGS: cpp python javascript java go rust ruby swift objc lean
 
 jobs:
   engine:
@@ -61,7 +61,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lang: [cpp, python, javascript, java, go, rust, ruby, swift, objc]
+        lang: [cpp, python, javascript, java, go, rust, ruby, swift, objc, lean]
         arch: [amd64, arm64]
         include:
           - { arch: amd64, runner: ubuntu-24.04 }
@@ -85,7 +85,7 @@ jobs:
           E=$(eval "$HASH engine_hash"); T=$(eval "$HASH toolchain_hash $L"); B=$(eval "$HASH base_hash $L")
           label=org.opencontainers.image.source=https://github.com/${{ github.repository }}
           published() { docker buildx imagetools inspect "$1" >/dev/null 2>&1 && echo "$1 is already published"; }
-          # the build context as the CLI assembles it (Swift, Objective-C: + the C/C++ runtime)
+          # the build context as the CLI assembles it (Swift, Objective-C, Lean: + the C/C++ runtime)
           C=$(PYTHONPATH=cli STITCH_CACHE=/tmp/stitch-cache python3 -c "from stitch_fuzz import docker; print(docker.language_context('$L'))")
           published "$R/stitch-$L-toolchain:$T" || docker buildx build -f $C/Dockerfile --target toolchain --label $label \
             -t "$R/stitch-$L-toolchain:$T-$A" --push $C

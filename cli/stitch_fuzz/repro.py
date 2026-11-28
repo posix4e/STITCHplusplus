@@ -72,7 +72,7 @@ STANDALONE_LANG = ('  docker run --rm $U $P -v "$PWD/project:/project" -v "$PWD/
 # report section title and code fence, per language
 REPORT_NAME = {"cpp": "Sanitizer report"}
 FENCE = {"cpp": "cpp", "python": "python", "javascript": "js", "java": "java", "go": "go", "rust": "rust", "ruby": "ruby",
-         "swift": "swift", "objc": "objc"}
+         "swift": "swift", "objc": "objc", "lean": "lean"}
 
 
 def make_repro(p, crash: Path, bucket, outdir: Path = None, run=True) -> Path:
@@ -176,7 +176,7 @@ def make_repro(p, crash: Path, bucket, outdir: Path = None, run=True) -> Path:
 
 HARNESS_EXT = {"cpp": ("*.cpp", "*.cc", "*.c", "*.hpp", "*.h"), "python": ("*.py",), "javascript": ("*.js", "*.mjs"),
                "java": ("*.java",), "go": ("*.go",), "rust": ("*.rs",), "ruby": ("*.rb",), "swift": ("*.swift",),
-               "objc": ("*.m", "*.mm", "*.c", "*.h")}
+               "objc": ("*.m", "*.mm", "*.c", "*.h"), "lean": ("*.lean",)}
 
 
 def _brace_block(lines, i, start):
@@ -241,6 +241,29 @@ def _stub_source(harness_dir: Path, name: str, language="cpp"):
                     code = _brace_block(lines, i, _comments_above(lines, i))
                     if code:
                         return rel, code
+        elif language == "lean":
+            # endpoint name (args) : Stub ρ := ...   (through the line before the next top-level declaration)
+            for i, l in enumerate(lines):
+                if re.match(r"endpoint\s+%s(\s|$)" % re.escape(fn), l):
+                    j = i + 1
+                    while j < len(lines) and (not lines[j].strip() or lines[j][0] in " \t"):
+                        j += 1
+                    start = i
+                    while start > 0:
+                        prev = lines[start - 1].strip()
+                        if prev.startswith("--"):
+                            start -= 1
+                        elif prev.endswith("-/"):
+                            k = start - 1
+                            while k > 0 and "/-" not in lines[k]:
+                                k -= 1
+                            if "/-" in lines[k]:
+                                start = k
+                            else:
+                                break
+                        else:
+                            break
+                    return rel, "\n".join(lines[start:j]).rstrip()
         elif language == "objc":
             # STITCH_ENDPOINT(Ret, name, ...) { ... }
             for i, l in enumerate(lines):
@@ -285,7 +308,8 @@ def _sanitizer_excerpt(output: str, limit=45):
     lines = output.splitlines()
     start = next((i for i, l in enumerate(lines) if "ERROR: AddressSanitizer" in l or "runtime error:" in l
                   or "CHECK FAILED" in l or "UNCAUGHT EXCEPTION" in l or l.startswith("[stitch] EXCEPTION in ")
-                  or l.startswith(("panic: ", "fatal error: "))), None)
+                  or l.startswith(("panic: ", "fatal error: ", "PANIC at ", "INTERNAL PANIC: "))
+                  or l == "Error: index out of bounds"), None)
     if start is None:
         return ""
     keep = []
@@ -425,8 +449,9 @@ def standalone_readme(d: Path, language="cpp") -> str:
                "AddressSanitizer, runs it). Build line: `" + (out / "build.sh").read_text().splitlines()[1] + "`")
     else:
         from . import writers
+        from .standalone import uses_shim
         fence = FENCE.get(language, "")
-        plain = writers.get(language).SHIM not in code
+        plain = not uses_shim(language, code) if language == "lean" else writers.get(language).SHIM not in code
         how = ("Run it: `./run.sh --standalone` (builds the library at the pinned commit and runs this file in "
                "the project image).")
     if main.name == gen:

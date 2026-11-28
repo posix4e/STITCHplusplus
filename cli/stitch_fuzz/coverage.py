@@ -129,6 +129,8 @@ def summarize(p, out: Path, files, dem):
     include = [str(x) for x in (p.cfg.get(p.language, {}) or {}).get("include") or []]
 
     def group(path):
+        if "/.stitch/lean-build/pkg/.lake/packages/" in path:
+            return "library"
         if path.startswith("/project/"):
             return "harness"
         # JavaScript: packages under node_modules are dependencies unless [javascript] include names them
@@ -142,7 +144,7 @@ def summarize(p, out: Path, files, dem):
         (and functions it never instantiated) separately: one function per definition line,
         covered if any instantiation ran."""
         fns = [(n, f["fn"].get(n, 0), f["fnda"].get(n, 0)) for n in f["fn"]]
-        if p.language not in ("rust", "swift", "cpp", "objc"):
+        if p.language not in ("rust", "swift", "cpp", "objc", "lean"):
             return fns
         by_line = {}
         for n, ln, c in fns:

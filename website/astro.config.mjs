@@ -9,7 +9,7 @@ export default defineConfig({
   integrations: [
     starlight({
       title: "STITCH++",
-      description: "API fuzzing for libraries in nine languages, built for coding agents.",
+      description: "API fuzzing for libraries in ten languages, built for coding agents.",
       social: [{ icon: "github", label: "GitHub", href: "https://github.com/hgarrereyn/STITCHplusplus" }],
       editLink: { baseUrl: "https://github.com/hgarrereyn/STITCHplusplus/edit/main/website/" },
       customCss: [
@@ -104,7 +104,7 @@ export default defineConfig({
             {
               label: "Languages",
               collapsed: true,
-              items: ["cpp", "objc", "python", "javascript", "java", "go", "rust", "ruby", "swift"].map((name) => ({
+              items: ["cpp", "objc", "python", "javascript", "java", "go", "rust", "ruby", "swift", "lean"].map((name) => ({
                 label: `${name}.md`,
                 slug: `agents/${name}.md`,
               })),

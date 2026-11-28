@@ -262,8 +262,21 @@ def parse_report(output: str, exit_code: int, timed_out=False) -> dict:
         stack_done = True
     # Swift: "Fatal error: <message>" or a trap frame "Swift runtime failure: <message>" is the kind
     swift_failure = None
+    # Lean: "PANIC at <declaration> <module>:<line>:<column>: <message>" or "INTERNAL PANIC: <message>",
+    # then the runtime aborts (LEAN_ABORT_ON_PANIC): the message is the kind
+    lean_panic = None
     for raw in output.splitlines():
         l = raw.strip()
+        if l.startswith("PANIC at "):
+            rest = l[len("PANIC at "):]
+            lean_panic = lean_panic or "panic: " + _norm(rest.split(": ", 1)[1] if ": " in rest else rest)
+            continue
+        if l.startswith("INTERNAL PANIC: "):
+            lean_panic = lean_panic or "panic: " + _norm(l[len("INTERNAL PANIC: "):])
+            continue
+        if l == "Error: index out of bounds":  # Lean: an array index (`xs[i]!`), reported by the runtime itself
+            lean_panic = lean_panic or "panic: index out of bounds"
+            continue
         if "Fatal error: " in l and swift_failure is None:
             swift_failure = _norm(l.split("Fatal error: ", 1)[1])
         if " in Swift runtime failure: " in l:
@@ -353,8 +366,24 @@ def parse_report(output: str, exit_code: int, timed_out=False) -> dict:
                               or func == "worker_main" or func.startswith(("specialized ", "$sS", "$ss")))
                 objc_skip = ("libobjc.so" in loc or "libgnustep-base" in loc or "/usr/src/gnustep/" in loc
                              or "/stitch/objc/" in loc)
+                # Lean: the runtime (its shared libraries, the inline functions of lean.h), the Stitch package,
+                # the stub's registration, and the thread the runtime starts for `main`
+                lean_skip = (func.startswith(("lean::", "lp_Stitch_", "l_Stitch_", "asan_thread_start", "pthread_create"))
+                             or "_Stitch_register___at_" in func or "libleanshared" in func + loc or "libInit_shared" in func + loc
+                             or "/include/lean/" in loc or "/stitch/lean/" in loc or "/.stitch/lean-build/Stitch/" in loc)
+                if "/.stitch/lean-build/pkg/.lake/build/ir/" in loc and not lean_skip and not func.startswith(SKIP_PREFIX):
+                    # Lean: the generated C of the harness package (a stub, or a reproducer's main)
+                    # "lp_stitch__harness_byte__at___boxed" ("l_byte__at___boxed" before Lean named packages in
+                    # symbols): the stub byte_at ("__" is "_", a suffix starts at "___"). The Lean `main` is the harness's own.
+                    if func == "_lean_main":
+                        continue
+                    name = re.sub(r"^(lp_stitch__harness_|l_)", "", func).split("___")[0]
+                    frame = f"{name.replace('__', '_')} (stub)"
+                    if len(frames) < 3 and frames[-1:] != [frame]:
+                        frames.append(frame)
+                    continue
                 if (not func.startswith(SKIP_PREFIX) and "/runtime/src/" not in loc and "libc.so" not in loc and "/rustc/" not in loc
-                        and "/stitch/rust/" not in loc and not swift_skip and not objc_skip and len(frames) < 3):
+                        and "/stitch/rust/" not in loc and not swift_skip and not objc_skip and not lean_skip and len(frames) < 3):
                     name = func if objc_method(func) else func.split('(')[0]
                     frames.append(f"{name} {loc.rsplit('/', 1)[-1].split(' ')[0]}")
             elif not l and frames:
@@ -363,6 +392,8 @@ def parse_report(output: str, exit_code: int, timed_out=False) -> dict:
         kind = died
     if swift_failure and (not kind or kind.startswith(("TRAP", "ILL")) or kind == "ABRT"):
         kind = swift_failure
+    if lean_panic and (not kind or kind == "ABRT"):
+        kind = lean_panic
     crashed = timed_out or exit_code != 0 or bool(kind)
     if timed_out:
         kind = "timeout"

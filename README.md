@@ -91,7 +91,8 @@ and what a harness has to change to upgrade: [CHANGELOG.md](CHANGELOG.md).
 [Rust](https://stitch.c.mov/reference/languages/rust/) ·
 [Ruby](https://stitch.c.mov/reference/languages/ruby/) ·
 [Swift](https://stitch.c.mov/reference/languages/swift/) ·
-[Objective-C](https://stitch.c.mov/reference/languages/objc/)
+[Objective-C](https://stitch.c.mov/reference/languages/objc/) ·
+[Lean](https://stitch.c.mov/reference/languages/lean/)
 
 <details>
 <summary>How each language is instrumented</summary>
@@ -107,6 +108,7 @@ and what a harness has to change to upgrade: [CHANGELOG.md](CHANGELOG.md).
 | Ruby | Prism source rewriting | rewritten `==`, `<`, `eql?`, `start_with?`, `include?`, `case`/`when` | undeclared exceptions |
 | Swift | SanitizerCoverage | `trace-cmp` | traps (bounds, overflow, nil unwrap), ASan |
 | Objective-C | SanitizerCoverage (clang, GNUstep) | `trace-cmp`, `memcmp`/`strcmp` hooks, `NSString` comparison wrappers | Objective-C exceptions, ASan, UBSan |
+| Lean | SanitizerCoverage (clang, on the C that Lean generates) | `trace-cmp`, `memcmp`/`strcmp` hooks | panics (bounds, `get!`, `panic!`), ASan |
 
 In every language, failed `check`s in your stubs and timeouts are reported too. Details:
 [`languages/README.md`](languages/README.md).

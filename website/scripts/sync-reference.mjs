@@ -24,6 +24,7 @@ const PAGES = [
   ["ruby", "Ruby"],
   ["swift", "Swift"],
   ["objc", "Objective-C"],
+  ["lean", "Lean"],
   ["reproducers", "Reproducers"],
 ];
 

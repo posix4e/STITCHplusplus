@@ -92,7 +92,7 @@ SAME CRASH: .stitch/standalone/c1/repro.cpp -> heap-use-after-free WRITE in suff
 
 - `repro.<ext>`: `main()` makes every call of the crashing program with its arguments filled in.
   In C/C++ each stub's body is pasted inline. In the other languages the file contains (Python,
-  JavaScript, Ruby, Objective-C) or builds against (Java, Go, Rust, Swift) the harness, and
+  JavaScript, Ruby, Objective-C) or builds against (Java, Go, Rust, Swift, Lean) the harness, and
   `main()` calls the stubs.
 - a stand-in for the STITCH++ runtime (`stitch_standalone.h`, `stitch.py`, ...), so `repro` runs
   without the fuzzer.
@@ -217,14 +217,14 @@ A reproducer a maintainer can read and run without STITCH++, small enough to pas
 - `Dockerfile`: the STITCH++ toolchain image for the language (compilers and runtimes, no fuzzer,
   pinned by digest), the library at the pinned commit built by the project's own `Dockerfile`
   (pasted in unchanged), then the reproducer, built and run with plain commands (`clang`,
-  `python3`, `node`, `ruby`, `go build`, `cargo build`, `swift build`, `javac`).
+  `python3`, `node`, `ruby`, `go build`, `cargo build`, `swift build`, `javac`, `lake build`).
 - `repro.<ext>`: the reproducer file.
 - `run.sh`: `docker build` and `docker run`.
 - `ISSUE.md`: the issue text: where it reproduces, the code, the output, and the Dockerfile in a
   collapsed section. Fill in what the bug is and why it matters.
 
 `stitch report` builds and runs the folder from scratch, and fails if it does not crash the same
-way. The file must be plain library code: in Go, Rust, Swift, Java and Objective-C, the file
+way. The file must be plain library code: in Go, Rust, Swift, Lean, Java and Objective-C, the file
 `stitch write` makes calls the harness, so shrink it first. In C/C++, Python, JavaScript and Ruby
 an unshrunk file works too: the runtime stand-in (`stitch_standalone.h`, `stitch.py`, ...) is
 included as a fourth file.

@@ -966,6 +966,8 @@ LOAD_FAILURE = re.compile(
 
 def uses_shim(language, text) -> bool:
     """Does a standalone file still use the stitch runtime stand-in (not plain library code)?"""
+    if language == "lean":  # the writer's SHIM is a description, not text in the file
+        return re.search(r"^\s*import\s+Stitch(?:\.\w+)?\b", text, re.M) is not None
     shim = shim_name(language)
     return shim in text or re.search(r"^\s*(import stitch\b|from stitch |.*require(_relative)?\(?\s*[\"'](\./)?stitch[\"'])",
                                      text, re.M) is not None
@@ -1017,7 +1019,7 @@ def code_lines(text: str) -> int:
     n = 0
     for l in text.splitlines():
         t = l.strip()
-        if t and not t.startswith(("//", "/*", "*")) and not (
+        if t and not t.startswith(("//", "/*", "*", "-- ")) and not (
                 t.startswith("#") and not re.match(r"#\s*(include|define|if|ifdef|ifndef|endif|else|elif|pragma|undef)\b", t)):
             n += 1
     return n
