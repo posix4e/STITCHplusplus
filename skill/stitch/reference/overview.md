@@ -1,7 +1,7 @@
 # STITCH++ agent guide
 
 STITCH++ fuzzes a library through its API, in C/C++, Objective-C, Python, JavaScript, Java, Go,
-Rust, Ruby or Swift. You write **stubs**: small typed functions that each make one API call. The
+Rust, Ruby, Swift or Lean. You write **stubs**: small typed functions that each make one API call. The
 fuzzer chains stubs into **programs**, passes objects from one call to the next, generates the
 arguments, and reports crashes, undeclared exceptions and failed checks. Everything builds and runs
 in Docker.
@@ -53,7 +53,7 @@ Requires Docker with buildx and Python 3.9 or newer.
 
 ```sh
 pip install stitch-fuzz
-stitch setup --lang <lang>    # cpp, objc, python, javascript, java, go, rust, ruby, swift
+stitch setup --lang <lang>    # cpp, objc, python, javascript, java, go, rust, ruby, swift, lean
 ```
 
 ### Versions: use the one in stitch.toml
@@ -172,3 +172,4 @@ Languages (project setup, harness syntax, reproducers):
 - [rust.md](rust.md): Rust
 - [ruby.md](ruby.md): Ruby
 - [swift.md](swift.md): Swift
+- [lean.md](lean.md): Lean

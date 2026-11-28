@@ -67,3 +67,4 @@ Languages whose tool has no branch data print `branches -`.
 | Rust | `-Cinstrument-coverage` (lines and functions) |
 | Ruby | Ruby's `Coverage` (lines and branches) |
 | Swift | Swift source-based coverage and llvm-cov, no sanitizers |
+| Lean | clang source-based coverage of the C that Lean generates (one function per definition), no sanitizers |

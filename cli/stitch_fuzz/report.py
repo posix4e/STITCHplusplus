@@ -31,12 +31,12 @@ from .source import Source
 # shim is the harness package, so the reproducer must be plain library code first
 SHIM_FILES = {"cpp": "stitch_standalone.h", "python": "stitch.py", "javascript": "stitch.js", "ruby": "stitch.rb"}
 EXT = {"cpp": ".cpp", "objc": ".m", "python": ".py", "javascript": ".js", "ruby": ".rb", "go": ".go",
-       "rust": ".rs", "swift": ".swift", "java": ".java"}
+       "rust": ".rs", "swift": ".swift", "java": ".java", "lean": ".lean"}
 FENCE = {"cpp": "cpp", "objc": "objc", "python": "python", "javascript": "js", "ruby": "ruby", "go": "go",
-         "rust": "rust", "swift": "swift", "java": "java"}
+         "rust": "rust", "swift": "swift", "java": "java", "lean": "lean"}
 WHAT = {"cpp": "clang 18 with sanitizers", "objc": "clang 18 + GNUstep with sanitizers", "python": "Python 3.12",
         "javascript": "Node.js", "ruby": "Ruby", "go": "Go", "rust": "Rust nightly with sanitizers",
-        "swift": "Swift with sanitizers", "java": "OpenJDK"}
+        "swift": "Swift with sanitizers", "java": "OpenJDK", "lean": "Lean (elan)"}
 REPO = "https://github.com/hgarrereyn/STITCHplusplus"
 
 
@@ -138,6 +138,33 @@ def recipe(p, fname: str) -> dict:
                           # traps (bounds, overflow, nil) reach ASan, which prints the stack; names demangled
                           f"ENV {_asan_env()}:handle_sigtrap=1:handle_sigill=1 SWIFT_BACKTRACE=enable=no",
                           'CMD ["bash", "-c", "set -o pipefail; .build/release/repro 2>&1 | swift demangle --simplified"]'], "run": "swift build && .build/release/repro"}
+    if lang == "lean":
+        lean_cfg = p.cfg.get("lean", {})
+        deps = lean_cfg.get("dependencies") or {}
+        if not deps:
+            raise ReportError("stitch.toml has no [lean.dependencies] (how the harness depends on the library)")
+        lake = ['name = "repro"']
+        if lean_cfg.get("ldflags"):
+            lake.append(f"moreLinkArgs = {_toml(list(lean_cfg['ldflags']))}")
+        lake.append("")
+        first_path = None
+        for name, spec in deps.items():
+            d = spec if isinstance(spec, dict) else {"path": spec}
+            if first_path is None and d.get("path"):
+                first_path = str(d["path"])
+            lake += ["[[require]]", f"name = {json.dumps(name)}"]
+            lake += [f"{k} = {_toml(v)}" for k, v in d.items()]
+            lake.append("")
+        lake += ["[[lean_exe]]", 'name = "repro"', 'root = "Main"']
+        src_dep = first_path or "/src"
+        tc = lean_cfg.get("toolchain")
+        pin = (f"echo {shlex.quote(str(tc))} > lean-toolchain" if tc
+               else f"if [ -f {shlex.quote(src_dep)}/lean-toolchain ]; then cp {shlex.quote(src_dep)}/lean-toolchain .; fi")
+        return {"files": {fname: "/repro/Main.lean"},
+                "lines": ["WORKDIR /repro", "COPY <<EOF lakefile.toml", *lake, "EOF",
+                          "# the library's own Lean version; a panic aborts (by default Lean prints it and goes on)",
+                          f"RUN {pin} \\", "  && lake build repro",
+                          "ENV LEAN_ABORT_ON_PANIC=1", 'CMD [".lake/build/bin/repro"]'], "run": "lake build repro && .lake/build/bin/repro"}
     if lang == "java":
         jv = p.cfg.get("java", {})
         cp = ":".join(jv.get("classpath", ["/deps/*"]))
@@ -160,7 +187,7 @@ def _toml(v):
         return "[" + ", ".join(_toml(x) for x in v) + "]"
     if isinstance(v, dict):
         return "{ " + ", ".join(f"{k} = {_toml(x)}" for k, x in v.items()) + " }"
-    raise ReportError(f"cannot write {v!r} into Cargo.toml")
+    raise ReportError(f"cannot write {v!r} into TOML")
 
 
 # =============================================================================================

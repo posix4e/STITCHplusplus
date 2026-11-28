@@ -1,0 +1,3 @@
+#!/bin/sh
+# Rebuild the harness package with the StitchMain.lean that `stitch try` put there: /tmp/stitch-try/worker
+exec stitch-build --try "$@"

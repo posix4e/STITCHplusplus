@@ -88,7 +88,7 @@ Read the report and the source at the crash site. The kind of crash only sets a 
 | ASan READ out of bounds or after free | disclosure if the value read can reach output (a returned string, a script value); otherwise a crash |
 | SEGV near address 0 | null dereference: a crash |
 | SEGV at a wild address | investigate: it can be a corrupted pointer |
-| Stack overflow from recursion, abort, assertion, Swift trap, Rust panic | a crash. It kills the process unless the language recovers it (a Go `net/http` handler recovers a panic; a C abort or a Swift trap is never recovered) |
+| Stack overflow from recursion, abort, assertion, Swift trap, Rust or Lean panic | a crash. It kills the process unless the language recovers it (a Go `net/http` handler recovers a panic; a C abort or a Swift trap is never recovered) |
 | Python, Ruby, Java or JavaScript exception | usually a failed request: the framework catches it. An `OutOfMemoryError` or `StackOverflowError` can take the process |
 | Timeout | a hang or superlinear time. In Node.js it blocks every request, since there is one event loop |
 | Leak | `nit`, unless memory grows with each input that an attacker can send repeatedly |

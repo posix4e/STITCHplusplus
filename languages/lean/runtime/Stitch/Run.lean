@@ -1,0 +1,140 @@
+/-
+The harness's `main`: registers the stubs with the C/C++ runtime, then runs the fuzzing engine or
+the reproducer driver (`stitch_c_main`). The runtime calls back by index, through the exported
+functions below.
+-/
+import Stitch.Basic
+
+namespace Stitch
+
+initialize runners : IO.Ref (Array (Call → IO (Except Stop Unit))) ← IO.mkRef #[]
+initialize decoders : IO.Ref (Array (Source → IO ByteArray)) ← IO.mkRef #[]
+
+private def runStub (ep : UInt32) (ctx : USize) : IO UInt32 := do
+  match (← runners.get)[ep.toNat]? with
+  | none => pure 0
+  | some run =>
+    try
+      match ← run ⟨ctx⟩ with
+      | .ok () => pure 0
+      | .error (.bail reason) => FFI.reason reason; pure 1
+      | .error (.failed what) => FFI.reason what; pure 2
+      | .error (.io e) => FFI.reason s!"threw: {e}"; pure 1
+    catch e =>
+      FFI.reason s!"threw: {e}"
+      pure 1
+
+private def runDecoder (dt : UInt32) (src out : USize) : IO UInt32 := do
+  match (← decoders.get)[dt.toNat]? with
+  | none => pure 0
+  | some decode =>
+    FFI.append out (← decode ⟨src⟩)
+    pure 0
+
+private def runStarters (u : UInt32) : IO UInt32 := do
+  try
+    for f in ← starters.get do f
+    pure u
+  catch e =>
+    IO.eprintln s!"[stitch] atStart error: {e}"
+    pure 1
+
+/-- Run stub `ep`: 0 done, 1 bail, 2 failed check (the reason through `FFI.reason`). A thrown
+`IO` error is a bail: it is how `IO` APIs report failure. -/
+@[never_extract, export stitch_lean_invoke]
+unsafe def invokeImpl (ep : UInt32) (ctx : USize) : UInt32 :=
+  match unsafeIO (runStub ep ctx) with
+  | .ok rc => rc
+  | .error _ => 1
+
+/-- Run decoder `dt` on the source `src`, appending the value's bytes to `out`. -/
+@[never_extract, export stitch_lean_decode]
+unsafe def decodeImpl (dt : UInt32) (src out : USize) : UInt32 :=
+  match unsafeIO (runDecoder dt src out) with
+  | .ok rc => rc
+  | .error _ => 1
+
+/-- Run the `atStart` actions. -/
+@[never_extract, export stitch_lean_start]
+unsafe def startImpl (u : UInt32) : UInt32 :=
+  match unsafeIO (runStarters u) with
+  | .ok rc => rc
+  | .error _ => 1
+
+private def find (names : Array (String × UInt32)) (name : String) : Option UInt32 :=
+  (names.find? (·.1 == name)).map (·.2)
+
+/-- Register every stub with the runtime. -/
+def registerAll : IO Unit := do
+  FFI.setup ()
+  let mut objects : Array (String × UInt32) := #[]
+  let mut datatypes : Array String := #[]
+  for ep in ← endpoints.get do
+    let file ← (do return (← IO.FS.realPath ep.file).toString) <|> pure ep.file
+    -- object types and data types first: registering one is not part of the stub
+    let mut ins : Array UInt32 := #[]
+    for spec in ep.specs do
+      match spec with
+      | .object type _ =>
+        let id ← match find objects type with
+          | some id => pure id
+          | none => do
+            let id ← FFI.object type
+            objects := objects.push (type, id)
+            pure id
+        ins := ins.push id
+      | .param _ _ _ _ _ _ datatype decoder _ =>
+        if datatype != "" && !datatypes.contains datatype then
+          datatypes := datatypes.push datatype
+          let idx ← FFI.datatype datatype (if decoder.isSome then 1 else 0)
+          if let some d := decoder then
+            if idx.toNat != (← decoders.get).size then
+              throw (IO.userError s!"stitch: decoder {datatype} registered out of order")
+            decoders.modify (·.push d)
+    let mut outs : Array UInt32 := #[]
+    for o in ep.outs do
+      let id ← match find objects o.type with
+        | some id => pure id
+        | none => do
+          let id ← FFI.object o.type
+          objects := objects.push (o.type, id)
+          pure id
+      outs := outs.push id
+    FFI.epBegin ep.name file
+    let mut k := 0
+    let mut n := 0
+    for spec in ep.specs do
+      let argName := (ep.argNames[n]?).getD ""
+      n := n + 1
+      match spec with
+      | .object _ take =>
+        FFI.epObject argName ins[k]! (if take then 1 else 0)
+        k := k + 1
+      | .param kind size signed lo hi values datatype _ ctype =>
+        if kind == 3 && (lo < -9223372036854775808 || hi > 9223372036854775807 || lo > hi) then
+          throw (IO.userError s!"stitch: Between {lo} {hi} in {ep.name} requires -2^63 <= lo <= hi <= 2^63 - 1")
+        if kind == 4 && values.isEmpty then
+          throw (IO.userError s!"stitch: Pick 0 in {ep.name} has nothing to pick")
+        let mut vals := ByteArray.empty
+        for v in values do
+          let u := bits v
+          for i in [0:8] do
+            vals := vals.push (u >>> (UInt64.ofNat (8 * i))).toUInt8
+        FFI.epParam argName kind size (if signed then 1 else 0) (bits lo) (bits hi) vals datatype ctype
+    let mut j := 0
+    for o in ep.outs do
+      FFI.epOut outs[j]! (if o.optional then 1 else 0)
+      j := j + 1
+    let idx ← FFI.epEnd ()
+    if idx.toNat != (← runners.get).size then
+      throw (IO.userError s!"stitch: stub {ep.name} registered out of order")
+    runners.modify (·.push ep.run)
+
+/-- The harness's `main` (generated by `stitch-build`): the fuzzing engine with
+`STITCH_SWIFT_ENGINE=1`, otherwise the reproducer driver. -/
+def run (args : List String) : IO UInt32 := do
+  registerAll
+  let app ← (do return (← IO.appPath).toString) <|> pure "worker"
+  FFI.main (#[app] ++ args.toArray)
+
+end Stitch

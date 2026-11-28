@@ -43,7 +43,7 @@ jobs:
           [ "$(/tmp/venv/bin/stitch --version)" = "stitch-fuzz $v" ] || { echo "wheel version != __version__ $v"; exit 1; }
           /tmp/venv/bin/stitch --help > /dev/null
           /tmp/venv/bin/stitch guide > /dev/null
-          for t in stubs probe triage reproducers coverage stitch-toml cli cpp python javascript java go rust ruby swift objc; do
+          for t in stubs probe triage reproducers coverage stitch-toml cli cpp python javascript java go rust ruby swift objc lean; do
             /tmp/venv/bin/stitch guide $t > /dev/null || { echo "stitch guide $t failed"; exit 1; }
           done
           /tmp/venv/bin/stitch skill /tmp/skills && test -f /tmp/skills/stitch/SKILL.md
@@ -59,7 +59,7 @@ jobs:
         run: |
           # each step is its own shell: $v from the step above is not set here
           v=$(PYTHONPATH=$GITHUB_WORKSPACE/cli python -c 'from stitch_fuzz import __version__; print(__version__)')
-          for l in cpp python javascript java go rust ruby swift objc; do
+          for l in cpp python javascript java go rust ruby swift objc lean; do
             /tmp/venv/bin/stitch --json init /tmp/init-$l --lang $l --git https://example.com/lib.git --rev v1 > /dev/null \
               || { echo "stitch init --lang $l failed"; exit 1; }
             grep -q "^stitch_version = \"$v\"" /tmp/init-$l/stitch.toml || { echo "stitch init --lang $l: no stitch_version pin"; exit 1; }
@@ -107,7 +107,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lang: [cpp, python, javascript, java, go, rust, ruby, swift, objc]
+        lang: [cpp, python, javascript, java, go, rust, ruby, swift, objc, lean]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     name: languages (${{ matrix.lang }})

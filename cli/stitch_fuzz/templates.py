@@ -1,5 +1,7 @@
 """`stitch init` scaffolding."""
+import json
 import os
+import re
 from pathlib import Path
 
 TOML = """# STITCH++ project. Guide: `stitch guide`. C/C++ API: `stitch guide cpp`.
@@ -403,6 +405,59 @@ import Stitch
 // }
 """
 
+LEAN_TOML = """# STITCH++ project. Guide: `stitch guide`. Lean API: `stitch guide lean`.
+[project]
+name = "{name}"
+language = "lean"
+
+[source]
+{source}
+
+# The harness package's dependencies, as [[require]] entries of a lakefile.toml: the library (its
+# package name from /src/lakefile.toml or lakefile.lean) and anything else the stubs import.
+[lean.dependencies]
+{lean_package} = {{ path = "/src" }}
+
+# [lean]
+# toolchain = "leanprover/lean4:v4.36.0"   # default: /src/lean-toolchain
+# no_instrument = ["Foo.Tables"]           # modules that are too slow under coverage instrumentation
+
+[fuzz]
+timeout_ms = 2000
+max_nodes = 24
+jobs = 1
+"""
+
+LEAN_DOCKERFILE = """# The package source in /src, built once (the harness package depends on it; stitch-build
+# compiles the C that Lean generates for both).
+#   STITCH_BASE  clang 18 + elan + the STITCH++ runtime (elan installs the Lean in /src/lean-toolchain)
+#   source       build context with the library source at the requested version
+ARG STITCH_BASE
+FROM ${{STITCH_BASE}}
+COPY --from=source . /src
+RUN cd /src && lake build && chmod -R a+rwX /src /opt/elan
+"""
+
+LEAN_EXAMPLE = """/-
+Stubs: one `endpoint name (args) : Stub ρ := ...` per API call. The types are the spec.
+
+`Borrow σ` uses an object, `Take σ` consumes it, a returned `New σ` produces one.
+Every other argument is fuzzed: `Str 64`, `Bytes 256`, `UInt32`, `Between 0 9`, `Pick 3`, ...
+An `Except String` error is a bail; panics (`arr[i]!`, `get!`, `panic!`) and failed checks are bugs.
+-/
+import Stitch
+open Stitch
+
+-- import Foo
+-- instance : Object Foo.Doc := ⟨"Doc"⟩
+--
+-- endpoint parse (text : Str 4096) : Stub (New Foo.Doc) := do
+--   return ⟨← Foo.parse text.val⟩
+--
+-- endpoint render (doc : Borrow Foo.Doc) := do
+--   use doc.val.render
+"""
+
 OBJC_TOML = """# STITCH++ project. Guide: `stitch guide`. Objective-C API: `stitch guide objc`.
 [project]
 name = "{name}"
@@ -501,6 +556,10 @@ LANGS = {
              "steps": ["edit Dockerfile until `stitch build --image-only` works",
                        "set [build] cflags and ldflags in stitch.toml",
                        "write stubs in harness/*.m, then `stitch build` and `stitch probe`"]},
+    "lean": {"toml": LEAN_TOML, "dockerfile": LEAN_DOCKERFILE, "files": {"harness/Stubs.lean": LEAN_EXAMPLE},
+             "steps": ["edit Dockerfile until `stitch build --image-only` works (`lake build` in /src)",
+                       "in stitch.toml [lean.dependencies], name the library dependency after its Lake package",
+                       "write stubs in harness/*.lean, then `stitch build` and `stitch probe`"]},
     "rust": {"toml": RUST_TOML, "dockerfile": RUST_DOCKERFILE, "files": {"harness/stubs.rs": RUST_EXAMPLE},
              "steps": ["edit Dockerfile until `stitch build --image-only` works",
                        "in stitch.toml [rust.dependencies], name the library dependency after its crate",
@@ -538,6 +597,21 @@ def _swift_product(git, path, fallback):
     return m.group(1) if m else fallback
 
 
+def _lean_package(git, path, fallback):
+    """The library's Lake package name: from lakefile.toml or lakefile.lean of a local checkout,
+    else the repository's name."""
+    import re
+    if path:
+        d = Path(path).expanduser()
+        for f, pat in (("lakefile.toml", r'^name\s*=\s*"([^"]+)"'), ("lakefile.lean", r"^package\s+«?([\w.\-]+)»?")):
+            if (d / f).is_file():
+                m = re.search(pat, (d / f).read_text(errors="replace"), re.M)
+                if m:
+                    return m.group(1)
+    m = re.search(r"/([^/]+?)(?:\.git)?/?$", git or "")
+    return m.group(1) if m else fallback
+
+
 def init_project(root: Path, name=None, git=None, rev=None, path=None, language="cpp") -> str:
     from .project import normalize_language
     language = normalize_language(language)
@@ -556,8 +630,11 @@ def init_project(root: Path, name=None, git=None, rev=None, path=None, language=
         stored = path if os.path.isabs(os.path.expanduser(path)) else os.path.relpath(Path(path).resolve(), root)
         source = f'path = "{stored}"   # local checkout, used as-is (uncommitted changes included)'
     from . import __version__
+    lp = _lean_package(git, path, module)
+    lean_pkg_key = lp if re.fullmatch(r"[A-Za-z0-9_-]+", lp) else json.dumps(lp)
     toml = t["toml"].format(name=name, source=source, module=module, gomod=_go_module(git, path, module),
-                            swift_product=_swift_product(git, path, name))
+                            swift_product=_swift_product(git, path, name),
+                            lean_package=lean_pkg_key)
     # the release this harness is written for: the CLI refuses other versions (`stitch upgrade` moves it)
     pin = (f'stitch_version = "{__version__}"   # STITCH++ release: pip install stitch-fuzz=={__version__}; '
            '`stitch upgrade` moves to a newer one')

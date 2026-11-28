@@ -43,6 +43,15 @@ fn skip_frame(func: &str, loc: &str) -> bool {
         // Objective-C: the runtime (libobjc2), GNUstep Base and the Stitch layer
         || loc.contains("libobjc.so") || loc.contains("libgnustep-base") || loc.contains("/usr/src/gnustep/")
         || loc.contains("/stitch/objc/")
+        // Lean: the runtime (its shared libraries, the inline functions of lean.h), the Stitch
+        // package, the stub's registration, and the thread the runtime starts for `main`
+        || func.starts_with("lean::") || func.starts_with("lp_Stitch_") || func.starts_with("l_Stitch_")
+        || func.contains("_Stitch_register___at_")
+        || func.starts_with("asan_thread_start") || func.starts_with("pthread_create")
+        || func.contains("libleanshared") || loc.contains("libleanshared")
+        || func.contains("libInit_shared") || loc.contains("libInit_shared")
+        || loc.contains("/include/lean/")
+        || loc.contains("/stitch/lean/") || loc.contains("/.stitch/lean-build/Stitch/")
 }
 
 /// "-[Class(Category) selector:]" / "+[Class sel]": an Objective-C method name, kept whole
@@ -169,8 +178,25 @@ pub fn parse_report(output: &str, status_crashed: bool, timed_out: bool) -> Repo
     // Swift: "Fatal error: <message>" (fatalError, -Onone checks) or a trap frame named
     // "Swift runtime failure: <message>" (-O checks): the message is the kind
     let mut swift_failure: Option<String> = None;
+    // Lean: "PANIC at <declaration> <module>:<line>:<column>: <message>" or "INTERNAL PANIC:
+    // <message>", then the runtime aborts (LEAN_ABORT_ON_PANIC): the message is the kind
+    let mut lean_panic: Option<String> = None;
     for line in output.lines() {
         let l = line.trim();
+        if let Some(rest) = l.strip_prefix("PANIC at ") {
+            let msg = rest.split_once(": ").map(|x| x.1).unwrap_or(rest);
+            lean_panic.get_or_insert_with(|| format!("panic: {}", normalize(msg)));
+            continue;
+        }
+        if let Some(rest) = l.strip_prefix("INTERNAL PANIC: ") {
+            lean_panic.get_or_insert_with(|| format!("panic: {}", normalize(rest)));
+            continue;
+        }
+        // Lean: an array index (`xs[i]!`), reported by the runtime itself
+        if l == "Error: index out of bounds" {
+            lean_panic.get_or_insert_with(|| "panic: index out of bounds".to_string());
+            continue;
+        }
         if let Some(i) = l.find("Fatal error: ") {
             swift_failure.get_or_insert_with(|| normalize(&l[i + "Fatal error: ".len()..]));
         }
@@ -283,6 +309,22 @@ pub fn parse_report(output: &str, status_crashed: bool, timed_out: bool) -> Repo
                         Some(i) if func.len() - i == 19 && func[i + 3..].chars().all(|c| c.is_ascii_hexdigit()) => &func[..i],
                         _ => func,
                     };
+                    // Lean: the generated C of the harness package (a stub, or a reproducer's main)
+                    if loc.contains("/.stitch/lean-build/pkg/.lake/build/ir/") && !skip_frame(func, loc) {
+                        // "lp_stitch__harness_byte__at___boxed" ("l_byte__at___boxed" before Lean
+                        // named packages in symbols): the stub byte_at ("__" is "_", a suffix
+                        // starts at "___"). The Lean `main` is the harness's own.
+                        if func == "_lean_main" {
+                            continue;
+                        }
+                        let name = func.strip_prefix("lp_stitch__harness_").or_else(|| func.strip_prefix("l_")).unwrap_or(func);
+                        let name = name.split("___").next().unwrap_or(name);
+                        let frame = format!("{} (stub)", name.replace("__", "_"));
+                        if frames.len() < 3 && frames.last() != Some(&frame) {
+                            frames.push(frame);
+                        }
+                        continue;
+                    }
                     if !skip_frame(func, loc) && frames.len() < 3 {
                         let file = loc.rsplit('/').next().unwrap_or(loc);
                         let file = file.split(' ').next().unwrap_or(file);
@@ -309,6 +351,11 @@ pub fn parse_report(output: &str, status_crashed: bool, timed_out: bool) -> Repo
     if let Some(f) = swift_failure {
         if kind.is_empty() || kind.starts_with("TRAP") || kind.starts_with("ILL") || kind == "ABRT" {
             kind = f;
+        }
+    }
+    if let Some(p) = lean_panic {
+        if kind.is_empty() || kind == "ABRT" {
+            kind = p;
         }
     }
     demangle_swift(&mut frames);
@@ -741,4 +788,49 @@ pub fn minimize(prog: &Program, timeout: Duration, hang: Option<Duration>, budge
     let fin = run_n(&cur, if flaky { 3 } else { 1 });
     let _ = std::fs::remove_file(&tmp);
     (cur, fin, MinInfo { flaky, out_of_time })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_report;
+
+    #[test]
+    fn lean_libleanshared_buildid_and_git_dep_frames() {
+        let out = "\
+[stitch] #0 load(text=Str[5]\"k=#!x\")
+PANIC at Kv.load Kv:60:43: index out of bounds
+==123==ERROR: AddressSanitizer: ABRT on unknown address 0x000000000000
+    #0 0x7f0000001000 in __pthread_kill (/lib/x86_64-linux-gnu/libc.so.6+0x969fc) (BuildId: 1111)
+    #1 0x7f0000002000 in lean_panic_fn (/opt/elan/toolchains/v4/lib/lean/libleanshared.so+0x1234) (BuildId: 2222)
+    #2 0x555555550100 in l_Stitch_run___lam__0 /project/.stitch/lean-build/Stitch/Stitch/Run.lean:10:5
+    #3 0x555555550200 in lp_kv_Kv_load /src/Kv.lean:60:43
+    #4 0x555555550300 in lp_dep_Batteries_foo /project/.stitch/lean-build/pkg/.lake/packages/batteries/Batteries/Foo.lean:12:3
+    #5 0x555555550400 in lp_stitch__harness_load___boxed /project/.stitch/lean-build/pkg/.lake/build/ir/Stubs.c:25:1
+";
+        let rep = parse_report(out, true, false);
+        assert_eq!(rep.kind, "panic: index out of bounds");
+        assert_eq!(
+            rep.frames,
+            vec![
+                "lp_kv_Kv_load Kv.lean:60:43",
+                "lp_dep_Batteries_foo Foo.lean:12:3",
+                "load (stub)",
+            ]
+        );
+    }
+
+    #[test]
+    fn lean_array_index_panic() {
+        let out = "\
+Error: index out of bounds
+backtrace:
+/project/.stitch/build/app/worker(boom+0x6e8) [0xc2df721664dc]
+==9==ERROR: AddressSanitizer: ABRT on unknown address 0x000000000009
+    #0 0xe0476f0374b8  (/lib/aarch64-linux-gnu/libc.so.6+0x874b8) (BuildId: 3333)
+    #1 0x555555550400 in lp_stitch__harness_boom___redArg /project/.stitch/lean-build/pkg/.lake/build/ir/Stubs.c:25:1
+";
+        let rep = parse_report(out, true, false);
+        assert_eq!(rep.kind, "panic: index out of bounds");
+        assert_eq!(rep.frames, vec!["boom (stub)"]);
+    }
 }

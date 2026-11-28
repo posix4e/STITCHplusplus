@@ -1,0 +1,12 @@
+[project]
+name = "lean-demo"
+language = "lean"
+
+[source]
+path = "lib"
+
+[lean.dependencies]
+kv = { path = "/src" }
+
+[fuzz]
+timeout_ms = 2000

@@ -97,7 +97,7 @@ repository's `origin` at the current commit when that commit is pushed and nothi
 |---|---|---|
 | `stitch_version` | none: any release | The STITCH++ release this harness is written for (above). |
 | `name` | the folder name | Project name, used in image and container names (lowercased; other characters than letters, digits, `-_.` become `-`). |
-| `language` | `"cpp"` | Harness language: `cpp` (C and C++), `objc`, `python`, `javascript`, `java`, `go`, `rust`, `ruby`, `swift`. Also accepted: `c`, `c++`, `js`, `node`, `typescript`, `golang`, `py`, `rb`, `kotlin`, `objective-c`. |
+| `language` | `"cpp"` | Harness language: `cpp` (C and C++), `objc`, `python`, `javascript`, `java`, `go`, `rust`, `ruby`, `swift`, `lean`. Also accepted: `c`, `c++`, `js`, `node`, `typescript`, `golang`, `py`, `rb`, `kotlin`, `objective-c`. |
 
 ## [source]
 
@@ -140,8 +140,8 @@ Objective-C; `sanitizers` to every compiled language.
 | `timeout_ms` | `2000` (`3000` in a new Java project) | Time per program. A slower program is reported as a timeout. |
 | `max_nodes` | `24` | Most calls per program. |
 | `jobs` | `1` | Workers of `stitch fuzz` (`--jobs` overrides). |
-| `exceptions` | `"finding"` | An uncaught exception the stub did not declare is a bug (`"finding"`), or just a failed call (`"bail"`). Every language except Swift (whose errors are values). |
-| `persistent` | C/C++, Objective-C, Swift: `200`; Rust: `5000`; others: `0` | Programs a worker process runs before it is replaced (`0`: one process until it crashes or grows too large). Lower it if state leaks between programs. |
+| `exceptions` | `"finding"` | An uncaught exception the stub did not declare is a bug (`"finding"`), or just a failed call (`"bail"`). Every language except Swift and Lean (whose errors are values). |
+| `persistent` | C/C++, Objective-C, Swift, Lean: `200`; Rust: `5000`; others: `0` | Programs a worker process runs before it is replaced (`0`: one process until it crashes or grows too large). Lower it if state leaks between programs. |
 
 ## Language sections
 
@@ -197,6 +197,16 @@ context.
 | `products` | the first `.library` in `/src/Package.swift` (`stitch init`) | Library products the harness imports, e.g. `['.product(name: "SwiftSoup", package: "src")']`. |
 | `build_jobs` | SwiftPM's default | Parallel compile jobs (lower it when the build runs out of memory). |
 | `swiftc_flags` | `[]` | Extra compiler flags, e.g. `["-no-whole-module-optimization"]` for a big module that otherwise compiles in one process. |
+
+### [lean]
+
+| Key | Default | Meaning |
+|---|---|---|
+| `[lean.dependencies]` | `<name> = { path = "/src" }` (`stitch init`) | The harness package's dependencies, written as the `[[require]]` entries of a `lakefile.toml` (`path`, or `git` and `rev`): the library (its Lake package name) and anything else the stubs import. |
+| `toolchain` | the `lean-toolchain` of the first path dependency | The Lean version of the harness package, e.g. `"leanprover/lean4:v4.36.0"`. |
+| `instrument` | every module the harness imports | Only these modules (and the modules below them) and the harness get coverage instrumentation and the sanitizer. |
+| `no_instrument` | `[]` | Modules (and the modules below them) compiled without instrumentation: hot code that is not under test. |
+| `cflags`, `ldflags` | `[]` | Extra flags for compiling the generated C and for the link, e.g. the C library an `@[extern]` binding needs. |
 
 ### [ruby]
 

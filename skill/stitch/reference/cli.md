@@ -8,7 +8,7 @@ directory below its `stitch.toml`), or pass `-C <dir>`. Add `--json` for machine
 
 | Command | What it does |
 |---|---|
-| `stitch setup [--lang L ...]` | Check Docker and get the language images (`cpp` by default; `python`, `javascript`, `java`, `go`, `rust`, `ruby`, `swift`, `objc`, or `all`). Pulls prebuilt images when they exist, and otherwise builds them. |
+| `stitch setup [--lang L ...]` | Check Docker and get the language images (`cpp` by default; `python`, `javascript`, `java`, `go`, `rust`, `ruby`, `swift`, `objc`, `lean`, or `all`). Pulls prebuilt images when they exist, and otherwise builds them. |
 | `stitch skill [DIR] [--user]` | Install the agent skill into `./.claude/skills` (or `DIR`, or `~/.claude/skills`). |
 | `stitch guide [TOPIC]` | Print the agent guide: `overview.md` by default, or another of its files (`stubs`, `probe`, `triage`, `reproducers`, `coverage`, `stitch-toml` (every key of `stitch.toml`), `cli`, or a language: `cpp`, `python`, ...). |
 | `stitch changelog [--since V] [--all]` | What changed in each release. In a project: the releases after its pinned `stitch_version`. |
